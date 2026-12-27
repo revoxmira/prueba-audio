@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<meta name="description" content="Comprueba los canales izquierdo y derecho con tono, música o ruido rosa, fase, envolvente simulado y vúmetros L/R.">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#070b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prueba audio">
+
+<title>Prueba de audio estéreo · panchomira</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#070b14;--panel:#0e1626;--panel2:#121e33;--line:#22345a;
+    --txt:#eef4ff;--dim:#9db2d4;--blue:#2e9bff;--cyan:#27e0d4;--amber:#ffb02e;--red:#ff4d5e;--green:#2ee66b;
+  }
+  body{margin:0;background:radial-gradient(900px 500px at 50% -10%,#16305e 0%,var(--bg) 60%);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding:18px 14px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));}
+  main{max-width:880px;margin:0 auto}
+  h1{font-size:clamp(26px,6vw,40px);margin:4px 0 6px;letter-spacing:-.02em}
+  h1 .l{color:var(--cyan)} h1 .r{color:var(--amber)}
+  .sub{color:var(--dim);margin:0 0 18px;font-size:15px;line-height:1.45}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0}
+  .card h2{margin:0 0 4px;font-size:19px}
+  .card p.hint{margin:0 0 14px;color:var(--dim);font-size:13.5px;line-height:1.45}
+  button{font:inherit;color:var(--txt);background:#182a4a;border:1px solid var(--line);border-radius:14px;
+    min-height:52px;padding:10px 14px;font-weight:700;cursor:pointer}
+  button:active{transform:scale(.98)}
+  button.on{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 18px rgba(46,155,255,.45)}
+  button.stop{background:#3a1220;border-color:#7a2233;color:#ffb9c2}
+  .seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .seg button{font-size:16px}
+  /* Altavoces */
+  .speakers{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:6px 0 4px}
+  .spk{text-align:center;padding:14px 6px;border-radius:18px;border:1px solid var(--line);background:#0a1220;transition:all .15s}
+  .spk .cone{width:92px;height:92px;margin:0 auto 8px;border-radius:50%;position:relative;
+    background:radial-gradient(circle at 50% 50%,#31497a 0 18%,#16263f 19% 42%,#0c1729 43% 62%,#1d3357 63% 100%);
+    border:3px solid #2a4470}
+  .spk .cone::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0a1220;border:2px solid #3a5a8f}
+  .spk b{display:block;font-size:18px;letter-spacing:.04em}
+  .spk span{color:var(--dim);font-size:12.5px}
+  .spk.liveL{border-color:var(--cyan);box-shadow:0 0 26px rgba(39,224,212,.4)}
+  .spk.liveL .cone{border-color:var(--cyan)}
+  .spk.liveR{border-color:var(--amber);box-shadow:0 0 26px rgba(255,176,46,.4)}
+  .spk.liveR .cone{border-color:var(--amber)}
+  .head{font-size:44px;text-align:center}
+  .head small{display:block;font-size:11px;color:var(--dim);margin-top:2px}
+  /* Vúmetros */
+  .meters{margin:14px 0 4px;display:grid;gap:8px}
+  .meter{display:grid;grid-template-columns:22px 1fr 52px;align-items:center;gap:10px;font-weight:800}
+  .meter .track{height:20px;border-radius:6px;background:#0a1220;border:1px solid var(--line);overflow:hidden;position:relative}
+  .meter .fill{height:100%;width:0%;background:linear-gradient(90deg,var(--green) 55%,var(--amber) 80%,var(--red) 97%)}
+  .meter .db{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;text-align:right}
+  .chans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .chans button{min-height:76px;font-size:19px;border-radius:18px}
+  .chans .bl{border-color:#14524e}.chans .br{border-color:#5e4310}
+  .chans .bl.on{background:#0b6e66;border-color:var(--cyan);box-shadow:0 0 22px rgba(39,224,212,.5)}
+  .chans .br.on{background:#8a5c07;border-color:var(--amber);box-shadow:0 0 22px rgba(255,176,46,.5)}
+  .chans small{display:block;font-weight:500;font-size:12.5px;opacity:.85;margin-top:3px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .big{width:100%;min-height:64px;font-size:19px;border-radius:18px;background:var(--blue);border-color:var(--blue);color:#fff;margin-top:12px}
+  label.sl{display:block;margin:16px 0 4px;font-weight:700;font-size:14px}
+  label.sl output{float:right;color:var(--cyan);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0}
+  .freqs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .freqs button{min-height:46px;font-size:14px}
+  .grid2{display:grid;grid-template-columns:1fr;gap:0}
+  @media(min-width:720px){.grid2{grid-template-columns:1fr 1fr;gap:14px}.grid2 .card{margin:0}}
+  .status{margin-top:14px;padding:13px 15px;border-radius:14px;background:#0a1220;border:1px solid var(--line);
+    font-size:15px;line-height:1.45;min-height:52px}
+  .status b{color:var(--cyan)}
+  .info{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .info div{background:#0a1220;border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+  .info small{display:block;color:var(--dim);font-size:12px;margin-bottom:2px}
+  .info b{font-size:16px;font-variant-numeric:tabular-nums}
+  /* Sala envolvente */
+  .room{position:relative;max-width:420px;margin:8px auto 4px;aspect-ratio:1/.92;background:#0a1220;border:1px solid var(--line);border-radius:20px}
+  .room .tv{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#182a4a;border:1px solid var(--line);
+    border-radius:8px;padding:5px 22px;font-size:12px;font-weight:800;letter-spacing:.15em;color:var(--dim)}
+  .room .sofa{position:absolute;bottom:16%;left:50%;transform:translateX(-50%);font-size:34px}
+  .pos{position:absolute;transform:translate(-50%,-50%);min-height:52px;min-width:64px;border-radius:14px;font-size:13px;padding:6px 8px;line-height:1.15}
+  .pos small{display:block;font-weight:500;font-size:10.5px;opacity:.8}
+  .pos.on{background:var(--blue);border-color:#fff;color:#fff;box-shadow:0 0 20px rgba(46,155,255,.7)}
+  .note{color:var(--dim);font-size:13px;line-height:1.55}
+  .warn{border-color:#5e4310;background:linear-gradient(180deg,#241a08,#171106)}
+  .warn h2{color:var(--amber)}
+  footer{text-align:center;color:var(--dim);font-size:12.5px;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prueba de audio <span class="l">izquierdo</span> / <span class="r">derecho</span></h1>
+  <p class="sub">Comprueba cada canal por separado con un tono o con música, y de paso el balance, la fase, la respuesta en frecuencia y el sonido envolvente simulado. Todo se genera en tu móvil: sin archivos y sin gastar datos.</p>
+
+  <section class="card">
+    <h2>1 · ¿Qué quieres escuchar?</h2>
+    <p class="hint">Elige la fuente y luego toca un canal. En la música, la melodía va por un lado y el arpegio por el otro, para notar bien la separación.</p>
+    <div class="seg" id="srcSeg">
+      <button data-src="tono" class="on">🎵 Tono</button>
+      <button data-src="musica">🎶 Música</button>
+      <button data-src="ruido">🌊 Ruido rosa</button>
+    </div>
+
+    <div class="speakers">
+      <div class="spk" id="spkL"><div class="cone"></div><b>IZQUIERDO</b><span>canal L</span></div>
+      <div class="head">🎧<small>tú</small></div>
+      <div class="spk" id="spkR"><div class="cone"></div><b>DERECHO</b><span>canal R</span></div>
+    </div>
+
+    <div class="meters">
+      <div class="meter"><span style="color:var(--cyan)">L</span><div class="track"><div class="fill" id="fillL"></div></div><span class="db" id="dbL">−∞ dB</span></div>
+      <div class="meter"><span style="color:var(--amber)">R</span><div class="track"><div class="fill" id="fillR"></div></div><span class="db" id="dbR">−∞ dB</span></div>
+    </div>
+
+    <div class="chans">
+      <button class="bl" id="btnL">◀ IZQUIERDO<small>solo este canal</small></button>
+      <button class="br" id="btnR">DERECHO ▶<small>solo este canal</small></button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnBoth">🔊 Los dos a la vez</button>
+      <button id="btnAlt">↔ Alternar L → R</button>
+    </div>
+    <button class="big" id="btnSeq">▶ Prueba guiada completa</button>
+    <button class="stop" id="btnStop" style="width:100%;margin-top:10px;min-height:56px;font-size:17px">⏹ Parar todo</button>
+
+    <div class="status" id="status">Sube el volumen con cuidado y toca <b>IZQUIERDO</b> o <b>DERECHO</b>. Si no oyes nada en el iPhone, quita el modo silencio.</div>
+
+    <label class="sl">Volumen <output id="volOut">50 %</output></label>
+    <input type="range" id="vol" min="0" max="100" value="50">
+    <label class="sl">Balance manual <output id="balOut">centro</output></label>
+    <input type="range" id="bal" min="-100" max="100" value="0">
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>2 · Tono de prueba</h2>
+      <p class="hint">Frecuencia del tono. 1.000 Hz es el clásico de laboratorio; 100 Hz prueba los graves y 10.000 Hz los agudos de cada altavoz.</p>
+      <label class="sl">Frecuencia <output id="freqOut">1.000 Hz</output></label>
+      <input type="range" id="freq" min="0" max="100" value="62">
+      <div class="freqs" id="freqBtns">
+        <button data-f="50">50 Hz</button><button data-f="100">100 Hz</button>
+        <button data-f="440">440 Hz</button><button data-f="1000" class="on">1 kHz</button>
+        <button data-f="4000">4 kHz</button><button data-f="8000">8 kHz</button>
+        <button data-f="12000">12 kHz</button><button data-f="16000">16 kHz</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="btnSweep">📈 Barrido 20 Hz → 16 kHz</button>
+        <button id="btnPulse">⏱ Pitidos L / R</button>
+      </div>
+      <p class="note">El barrido recorre todo el rango en 10 segundos por el canal elegido: si un altavoz falla en graves o agudos, lo notarás al pasar por esa zona.</p>
+    </section>
+
+    <section class="card">
+      <h2>3 · Fase y polaridad</h2>
+      <p class="hint">Con los dos altavoces <b>en fase</b> el sonido se suma y se oye lleno en el centro. <b>Fuera de fase</b> se oye hueco y raro, y en mono casi desaparece: así se detecta un altavoz conectado al revés.</p>
+      <div class="row">
+        <button id="btnPhaseIn">✅ En fase</button>
+        <button id="btnPhaseOut">⚠️ Fuera de fase</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnMono">Mono (L+R)</button>
+        <button id="btnDiff">Solo diferencia (L−R)</button>
+      </div>
+      <p class="note">«Solo diferencia» deja únicamente lo que no es igual en los dos canales: en una grabación normal suena fino y con eco. Sirve para comprobar que de verdad hay estéreo.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>4 · Sonido envolvente simulado (tipo 5.1)</h2>
+    <p class="hint">Toca cada posición y escucha dónde aparece el sonido. Es audio posicional 3D generado en el navegador: con auriculares se nota muy bien de dónde viene; con altavoces, el equipo lo reparte como pueda.</p>
+    <div class="room" id="room">
+      <div class="tv">PANTALLA</div>
+      <button class="pos" data-pos="FL" style="left:16%;top:22%">FL<small>frontal izq.</small></button>
+      <button class="pos" data-pos="C"  style="left:50%;top:20%">C<small>centro</small></button>
+      <button class="pos" data-pos="FR" style="left:84%;top:22%">FR<small>frontal der.</small></button>
+      <button class="pos" data-pos="LFE" style="left:16%;top:52%">LFE<small>subgrave</small></button>
+      <button class="pos" data-pos="SL" style="left:14%;top:82%">SL<small>trasero izq.</small></button>
+      <button class="pos" data-pos="SR" style="left:86%;top:82%">SR<small>trasero der.</small></button>
+      <div class="sofa">🛋️</div>
+    </div>
+    <button class="big" id="btnRoomSeq">▶ Recorrido completo FL → C → FR → SR → SL → LFE</button>
+  </section>
+
+  <section class="card warn">
+    <h2>Lo que esta app puede y no puede</h2>
+    <p class="note" style="margin:0">El navegador entrega audio <b>PCM estéreo</b> (o los canales que declare tu equipo, mira abajo). No puede emitir una señal Dolby Digital / Atmos codificada: eso lo hace el reproductor o la tele con su salida HDMI/óptica hacia el receptor. Lo que sí compruebas aquí de verdad: que cada canal suena, que no están cruzados, el balance, la fase, los graves/agudos de cada altavoz y la sensación envolvente. Si conectas el móvil o el ordenador a tu receptor por HDMI o Bluetooth, estas pruebas pasan por esa misma cadena.</p>
+    <div class="info">
+      <div><small>Canales de salida que declara el equipo</small><b id="infoCh">— toca un canal para medir —</b></div>
+      <div><small>Frecuencia de muestreo</small><b id="infoSr">—</b></div>
+      <div><small>Estado del audio</small><b id="infoState">sin arrancar</b></div>
+      <div><small>Latencia de salida aprox.</small><b id="infoLat">—</b></div>
+    </div>
+  </section>
+
+  <footer>Prueba de audio estéreo · todo el sonido se genera en tu dispositivo</footer>
+</main>
+
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var AC=null, master=null, analyserL=null, analyserR=null, panNode=null, srcGain=null;
+var source="tono", channel=null; /* 'L','R','both','alt' */
+var nodes=[], timers=[], musicTimer=null, altTimer=null, seqToken=0;
+var freq=1000;
+
+function ensureCtx(){
+  if(AC){ if(AC.state==="suspended") AC.resume(); return AC; }
+  var Ctx=window.AudioContext||window.webkitAudioContext;
+  AC=new Ctx();
+  master=AC.createGain(); master.gain.value=$("vol").value/100*0.9;
+  var comp=AC.createDynamicsCompressor();
+  comp.threshold.value=-12; comp.ratio.value=12;
+  master.connect(comp); comp.connect(AC.destination);
+  /* vúmetros */
+  var split=AC.createChannelSplitter(2);
+  analyserL=AC.createAnalyser(); analyserR=AC.createAnalyser();
+  analyserL.fftSize=analyserR.fftSize=1024;
+  master.connect(split); split.connect(analyserL,0); split.connect(analyserR,1);
+  /* cadena de la fuente principal */
+  srcGain=AC.createGain(); srcGain.gain.value=0;
+  panNode=AC.createStereoPanner();
+  srcGain.connect(panNode); panNode.connect(master);
+  $("infoCh").textContent=AC.destination.maxChannelCount+" canales (salida: "+AC.destination.channelCount+")";
+  $("infoSr").textContent=AC.sampleRate.toLocaleString("es-ES")+" Hz";
+  $("infoLat").textContent=AC.outputLatency?Math.round(AC.outputLatency*1000)+" ms":"no declarada";
+  meterLoop();
+  return AC;
+}
+function setStatus(html){ $("status").innerHTML=html; }
+function track(n){ nodes.push(n); return n; }
+function later(fn,ms){ var t=setTimeout(fn,ms); timers.push(t); return t; }
+
+function stopAll(keepStatus){
+  seqToken++;
+  timers.forEach(clearTimeout); timers=[];
+  if(musicTimer){clearInterval(musicTimer);musicTimer=null;}
+  if(altTimer){clearInterval(altTimer);altTimer=null;}
+  nodes.forEach(function(n){ try{if(n.stop)n.stop();}catch(e){} try{n.disconnect();}catch(e){} });
+  nodes=[];
+  if(srcGain) srcGain.gain.setTargetAtTime(0,AC.currentTime,0.03);
+  channel=null; paintChannels();
+  document.querySelectorAll(".pos").forEach(function(b){b.classList.remove("on")});
+  if(!keepStatus) setStatus("Parado. Toca un canal cuando quieras seguir probando.");
+}
+function panFor(ch){ return ch==="L"?-1:ch==="R"?1:0; }
+function paintChannels(){
+  $("btnL").classList.toggle("on",channel==="L");
+  $("btnR").classList.toggle("on",channel==="R");
+  $("btnBoth").classList.toggle("on",channel==="both");
+  $("btnAlt").classList.toggle("on",channel==="alt");
+  $("spkL").className="spk"+((channel==="L"||channel==="both")?" liveL":"");
+  $("spkR").className="spk"+((channel==="R"||channel==="both")?" liveR":"");
+}
+
+/* ---------- fuentes ---------- */
+function startTone(){
+  var o=track(AC.createOscillator()); o.type="sine"; o.frequency.value=freq;
+  o.connect(srcGain); o.start(); o._isTone=true;
+}
+function pinkBuffer(){
+  var len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  var b0=0,b1=0,b2=0;
+  for(var i=0;i<len;i++){ var w=Math.random()*2-1;
+    b0=0.997*b0+0.029591*w; b1=0.985*b1+0.032534*w; b2=0.95*b2+0.048056*w;
+    d[i]=(b0+b1+b2+w*0.05)*3.2; }
+  return buf;
+}
+function startNoise(){
+  var s=track(AC.createBufferSource()); s.buffer=pinkBuffer(); s.loop=true;
+  var g=AC.createGain(); g.gain.value=0.5; s.connect(g); g.connect(srcGain); s.start();
+}
+/* Música generada: acordes Am–F–C–G, melodía a un lado, arpegio al otro */
+var CHORDS=[[220,261.63,329.63],[174.61,220,261.63],[261.63,329.63,392],[196,246.94,293.66]];
+var BASS=[110,87.31,130.81,98];
+var MEL=[440,523.25,659.25,523.25, 698.46,659.25,523.25,440, 523.25,659.25,783.99,659.25, 587.33,493.88,587.33,783.99];
+function note(f,t,dur,type,vol,pan){
+  var o=AC.createOscillator(), g=AC.createGain(), p=AC.createStereoPanner();
+  o.type=type; o.frequency.value=f; p.pan.value=pan;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(p); p.connect(srcGain);
+  o.start(t); o.stop(t+dur+0.05);
+}
+function startMusic(){
+  var step=0, spb=60/112/2; /* corcheas a 112 bpm */
+  var next=AC.currentTime+0.06;
+  function schedule(){
+    while(next<AC.currentTime+0.25){
+      var bar=Math.floor(step/8)%4, s8=step%8, t=next;
+      if(s8===0){ CHORDS[bar].forEach(function(f){note(f,t,spb*8,"triangle",0.10,0)}); note(BASS[bar],t,spb*4,"sine",0.30,0); }
+      if(s8===4) note(BASS[bar]*1.5,t,spb*3,"sine",0.18,0);
+      note(MEL[step%16],t,spb*1.8,"sine",0.20,-0.85);                    /* melodía izquierda */
+      note(CHORDS[bar][step%3]*2,t+spb/2,spb*0.9,"square",0.045,0.85);  /* arpegio derecha */
+      if(s8%2===1){ /* charles */
+        var len=AC.sampleRate*0.04, b=AC.createBuffer(1,len,AC.sampleRate), d=b.getChannelData(0);
+        for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+        var src=AC.createBufferSource(); src.buffer=b;
+        var hp=AC.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=7000;
+        var g=AC.createGain(); g.gain.value=0.10;
+        src.connect(hp); hp.connect(g); g.connect(srcGain); src.start(t);
+      }
+      step++; next+=spb;
+    }
+  }
+  schedule(); musicTimer=setInterval(schedule,90);
+}
+function startSource(){
+  if(source==="tono") startTone();
+  else if(source==="ruido") startNoise();
+  else startMusic();
+  srcGain.gain.setTargetAtTime(source==="tono"?0.55:0.9,AC.currentTime,0.05);
+}
+
+/* ---------- canales ---------- */
+function playChannel(ch){
+  ensureCtx(); stopAll(true); channel=ch;
+  panNode.pan.setValueAtTime(panFor(ch),AC.currentTime);
+  startSource(); paintChannels();
+  var names={L:"<b>IZQUIERDO</b> — solo debería sonar el altavoz/auricular izquierdo.",
+             R:"<b>DERECHO</b> — solo debería sonar el altavoz/auricular derecho.",
+             both:"<b>LOS DOS</b> — el sonido debe quedar centrado, igual por ambos lados."};
+  setStatus("Sonando "+(source==="tono"?"el tono de "+freq.toLocaleString("es-ES")+" Hz":source==="musica"?"la música":"el ruido rosa")+" por el canal "+names[ch]);
+}
+$("btnL").onclick=function(){playChannel("L")};
+$("btnR").onclick=function(){playChannel("R")};
+$("btnBoth").onclick=function(){playChannel("both")};
+$("btnAlt").onclick=function(){
+  ensureCtx(); stopAll(true); channel="alt"; startSource(); paintChannels();
+  var side="L";
+  function flip(){
+    panNode.pan.setTargetAtTime(panFor(side),AC.currentTime,0.04);
+    $("spkL").className="spk"+(side==="L"?" liveL":"");
+    $("spkR").className="spk"+(side==="R"?" liveR":"");
+    setStatus("Alternando cada 1,5 s — ahora suena el <b>"+(side==="L"?"IZQUIERDO":"DERECHO")+"</b>.");
+    side=side==="L"?"R":"L";
+  }
+  flip(); altTimer=setInterval(flip,1500);
+};
+$("btnStop").onclick=function(){ if(AC) stopAll(); };
+
+/* ---------- prueba guiada ---------- */
+$("btnSeq").onclick=function(){
+  ensureCtx(); stopAll(true);
+  var tok=seqToken;
+  var steps=[
+    ["L","1/5 · Canal <b>IZQUIERDO</b>: solo ese lado.",2600],
+    ["R","2/5 · Canal <b>DERECHO</b>: solo ese lado.",2600],
+    ["both","3/5 · <b>LOS DOS</b>: sonido centrado.",2600],
+    ["alt","4/5 · <b>ALTERNANDO</b>: izquierda… derecha… izquierda…",4600],
+    ["both","5/5 · <b>LOS DOS</b> otra vez para cerrar. Si todo ha sonado donde tocaba, tu estéreo está bien. ✅",3000]
+  ];
+  var i=0;
+  (function next(){
+    if(tok!==seqToken) return;
+    if(i>=steps.length){ stopAll(true); setStatus("Prueba guiada terminada. ✅ Si cada canal sonó en su lado, el estéreo está correcto."); return; }
+    var s=steps[i++];
+    if(s[0]==="alt"){ $("btnAlt").onclick(); }
+    else playChannel(s[0]);
+    seqToken=tok; /* playChannel/stopAll no debe cancelar la secuencia */
+    setStatus(s[1]);
+    later(next,s[2]);
+  })();
+};
+
+/* ---------- selector de fuente ---------- */
+$("srcSeg").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b) return;
+  document.querySelectorAll("#srcSeg button").forEach(function(x){x.classList.remove("on")});
+  b.classList.add("on"); source=b.dataset.src;
+  if(channel && channel!=="alt") playChannel(channel);
+  else if(channel==="alt") $("btnAlt").onclick();
+  else setStatus("Fuente elegida: <b>"+b.textContent.trim()+"</b>. Ahora toca IZQUIERDO o DERECHO.");
+});
+
+/* ---------- tono: frecuencia, barrido, pitidos ---------- */
+function freqFromSlider(v){ return Math.round(20*Math.pow(16000/20,v/100)); }
+function sliderFromFreq(f){ return Math.round(100*Math.log(f/20)/Math.log(16000/20)); }
+function setFreq(f){
+  freq=f;
+  $("freqOut").textContent=f.toLocaleString("es-ES")+" Hz";
+  $("freq").value=sliderFromFreq(f);
+  document.querySelectorAll("#freqBtns button").forEach(function(b){b.classList.toggle("on",+b.dataset.f===f)});
+  nodes.forEach(function(n){ if(n._isTone) n.frequency.setTargetAtTime(f,AC.currentTime,0.02); });
+}
+$("freq").addEventListener("input",function(){ setFreq(freqFromSlider(+this.value)); });
+$("freqBtns").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b) return;
+  ensureCtx(); setFreq(+b.dataset.f);
+  if(!channel) playChannel("both");
+});
+$("btnSweep").onclick=function(){
+  ensureCtx(); var ch=channel==="L"||channel==="R"?channel:"both";
+  stopAll(true); channel=ch; paintChannels();
+  panNode.pan.setValueAtTime(panFor(ch),AC.currentTime);
+  var o=track(AC.createOscillator()); o.type="sine";
+  var t=AC.currentTime;
+  o.frequency.setValueAtTime(20,t);
+  o.frequency.exponentialRampToValueAtTime(16000,t+10);
+  o.connect(srcGain); srcGain.gain.setTargetAtTime(0.5,t,0.05); o.start(); o.stop(t+10.2);
+  setStatus("Barrido de <b>20 Hz a 16 kHz</b> por "+(ch==="both"?"los dos canales":ch==="L"?"el izquierdo":"el derecho")+" (10 s). Escucha si algún tramo desaparece o vibra.");
+  later(function(){ stopAll(true); setStatus("Barrido terminado."); },10400);
+};
+$("btnPulse").onclick=function(){
+  ensureCtx(); stopAll(true);
+  var seq=[["L",660],["R",990],["L",660],["R",990],["L",660],["R",990]];
+  seq.forEach(function(s,i){
+    later(function(){
+      panNode.pan.setValueAtTime(panFor(s[0]),AC.currentTime);
+      $("spkL").className="spk"+(s[0]==="L"?" liveL":"");
+      $("spkR").className="spk"+(s[0]==="R"?" liveR":"");
+      var o=AC.createOscillator(), g=AC.createGain();
+      o.type="sine"; o.frequency.value=s[1];
+      var t=AC.currentTime;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.5,t+0.02);
+      g.gain.setValueAtTime(0.5,t+0.45); g.gain.linearRampToValueAtTime(0,t+0.6);
+      o.connect(g); g.connect(panNode); o.start(t); o.stop(t+0.65);
+      setStatus("Pitido "+(i+1)+"/6 — <b>"+(s[0]==="L"?"IZQUIERDO (grave)":"DERECHO (agudo)")+"</b>.");
+      if(i===seq.length-1) later(function(){paintChannels();setStatus("Pitidos terminados: grave = izquierdo, agudo = derecho.");},800);
+    },i*900);
+  });
+};
+
+/* ---------- fase / mono / diferencia ---------- */
+function stereoPair(invertR,label,msg){
+  ensureCtx(); stopAll(true);
+  var o=track(AC.createOscillator()); o.type="sine"; o.frequency.value=440;
+  var gl=AC.createGain(), gr=AC.createGain();
+  gl.gain.value=0.4; gr.gain.value=invertR?-0.4:0.4;
+  var merge=AC.createChannelMerger(2);
+  o.connect(gl); o.connect(gr); gl.connect(merge,0,0); gr.connect(merge,0,1);
+  merge.connect(master); o.start();
+  $("spkL").className="spk liveL"; $("spkR").className="spk liveR";
+  setStatus(msg);
+}
+$("btnPhaseIn").onclick=function(){ stereoPair(false,"in","<b>EN FASE</b> (440 Hz en los dos): debe sonar lleno y centrado, como un solo altavoz en el medio."); };
+$("btnPhaseOut").onclick=function(){ stereoPair(true,"out","<b>FUERA DE FASE</b> (440 Hz invertido en la derecha): debe sonar hueco, difuso, «dentro de la cabeza» con auriculares. Si en fase sonaba así, un altavoz está conectado al revés."); };
+function monoDiff(diff){
+  ensureCtx(); stopAll(true); source="musica";
+  document.querySelectorAll("#srcSeg button").forEach(function(x){x.classList.toggle("on",x.dataset.src==="musica")});
+  /* música -> separador -> suma o resta -> los dos canales */
+  var split=AC.createChannelSplitter(2), merge=AC.createChannelMerger(2);
+  var gl=AC.createGain(), gr=AC.createGain();
+  gl.gain.value=0.7; gr.gain.value=diff?-0.7:0.7;
+  srcGain.disconnect(); srcGain.connect(split);
+  split.connect(gl,0); split.connect(gr,1);
+  gl.connect(merge,0,0); gl.connect(merge,0,1);
+  gr.connect(merge,0,0); gr.connect(merge,0,1);
+  merge.connect(master);
+  nodes.push({stop:function(){ try{srcGain.disconnect();srcGain.connect(panNode);}catch(e){} },disconnect:function(){}});
+  channel="both"; startMusic(); srcGain.gain.setTargetAtTime(0.9,AC.currentTime,0.05); paintChannels();
+  setStatus(diff?"<b>SOLO DIFERENCIA (L−R)</b> con música: queda lo que no es común a los dos canales, fino y con eco. Si no se oyera nada, la fuente sería mono."
+                :"<b>MONO (L+R)</b> con música: todo junto y centrado, sin separación entre lados.");
+}
+$("btnMono").onclick=function(){monoDiff(false)};
+$("btnDiff").onclick=function(){monoDiff(true)};
+
+/* ---------- envolvente simulado ---------- */
+var POS={FL:[-2.2,0,-2.6,"frontal izquierdo"],C:[0,0,-3,"centro"],
+         FR:[2.2,0,-2.6,"frontal derecho"],SL:[-2.6,0,2.2,"trasero izquierdo"],
+         SR:[2.6,0,2.2,"trasero derecho"],LFE:[0,-0.6,-2.4,"subgrave (LFE)"]};
+function playPos(name,done){
+  ensureCtx();
+  var p=POS[name];
+  var btn=document.querySelector('.pos[data-pos="'+name+'"]');
+  document.querySelectorAll(".pos").forEach(function(b){b.classList.remove("on")});
+  if(btn) btn.classList.add("on");
+  var o=AC.createOscillator(), g=AC.createGain(), pan=AC.createPanner();
+  pan.panningModel="HRTF"; pan.distanceModel="inverse"; pan.refDistance=1;
+  if(pan.positionX){ pan.positionX.value=p[0]; pan.positionY.value=p[1]; pan.positionZ.value=p[2]; }
+  else pan.setPosition(p[0],p[1],p[2]);
+  o.type="sine"; o.frequency.value=name==="LFE"?55:880;
+  var t=AC.currentTime;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(name==="LFE"?0.85:0.5,t+0.05);
+  g.gain.setValueAtTime(name==="LFE"?0.85:0.5,t+1.1); g.gain.linearRampToValueAtTime(0,t+1.4);
+  o.connect(g); g.connect(pan); pan.connect(master);
+  o.start(t); o.stop(t+1.45);
+  setStatus("Posición <b>"+name+"</b> — "+p[3]+(name==="LFE"?" (55 Hz: se nota más que se oye; en el móvil apenas saldrá)":"")+". ¿Lo oyes venir de ahí?");
+  if(done) later(done,1600);
+}
+$("room").addEventListener("click",function(e){
+  var b=e.target.closest(".pos"); if(!b) return;
+  stopAll(true); playPos(b.dataset.pos);
+});
+$("btnRoomSeq").onclick=function(){
+  ensureCtx(); stopAll(true);
+  var order=["FL","C","FR","SR","SL","LFE"], i=0, tok=seqToken;
+  (function next(){
+    if(tok!==seqToken) return;
+    if(i>=order.length){ document.querySelectorAll(".pos").forEach(function(b){b.classList.remove("on")});
+      setStatus("Recorrido envolvente terminado. Con auriculares cada posición debe distinguirse; sin ellos, el equipo lo mezcla a estéreo."); return; }
+    playPos(order[i++],next);
+  })();
+};
+
+/* ---------- volumen y balance ---------- */
+$("vol").addEventListener("input",function(){
+  $("volOut").textContent=this.value+" %";
+  if(master) master.gain.setTargetAtTime(this.value/100*0.9,AC.currentTime,0.03);
+});
+$("bal").addEventListener("input",function(){
+  var v=+this.value;
+  $("balOut").textContent=v===0?"centro":(v<0?"izquierda "+(-v)+" %":"derecha "+v+" %");
+  ensureCtx();
+  if(!channel) playChannel("both");
+  panNode.pan.setTargetAtTime(v/100,AC.currentTime,0.03);
+  channel=null; paintChannels();
+  setStatus("Balance manual: <b>"+$("balOut").textContent+"</b>. Desliza de un extremo a otro y comprueba que el sonido viaja de lado a lado sin saltos.");
+});
+
+/* ---------- vúmetros ---------- */
+var bufL=new Float32Array(1024), bufR=new Float32Array(1024);
+function level(an,buf){
+  an.getFloatTimeDomainData(buf);
+  var peak=0; for(var i=0;i<buf.length;i++){var a=Math.abs(buf[i]); if(a>peak)peak=a;}
+  return peak;
+}
+function meterLoop(){
+  requestAnimationFrame(meterLoop);
+  if(!analyserL) return;
+  [["L",analyserL,bufL],["R",analyserR,bufR]].forEach(function(m){
+    var p=level(m[1],m[2]);
+    var db=p>0.0001?20*Math.log10(p):-60;
+    $("fill"+m[0]).style.width=Math.max(0,Math.min(100,(db+50)/50*100))+"%";
+    $("db"+m[0]).textContent=p>0.0001?db.toFixed(0)+" dB":"−∞ dB";
+  });
+  $("infoState").textContent=AC.state==="running"?"sonando / listo":AC.state;
+}
+setFreq(1000);
+</script>
+<footer style="text-align:center;color:#9db2d4;font-size:13px;padding:18px 0 6px">Creado por © panchomira</footer>
+</body>
+</html>
